@@ -5,11 +5,42 @@
  *
  *   npm test
  *
- * Needs a running MongoDB. By default it uses mongodb://127.0.0.1:27017/connectly_smoketest
- * (override with TEST_MONGO_URI). The test database is wiped at the start.
+ * Needs a running local MongoDB. It uses mongodb://127.0.0.1:27017/connectly_smoketest
+ * (TEST_MONGO_URI may override the URI only for the same local test database).
+ * The test database is wiped at the start and end.
  */
-process.env.MONGO_URI =
+
+const TEST_DB_NAME = "connectly_smoketest";
+const testMongoUri =
   process.env.TEST_MONGO_URI || "mongodb://127.0.0.1:27017/connectly_smoketest";
+
+let parsedTestUri;
+
+try {
+  parsedTestUri = new URL(testMongoUri);
+} catch {
+  throw new Error("TEST SAFETY: Invalid test database connection URI.");
+}
+
+const testDbName = decodeURIComponent(
+  parsedTestUri.pathname.replace(/^\/+/, ""),
+);
+
+const allowedTestHosts = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+
+if (
+  !["mongodb:", "mongodb+srv:"].includes(parsedTestUri.protocol) ||
+  testDbName !== TEST_DB_NAME ||
+  !allowedTestHosts.has(parsedTestUri.hostname)
+) {
+  throw new Error(
+    `TEST SAFETY: Refusing to run destructive tests. ` +
+      `Only the local "${TEST_DB_NAME}" database is permitted.`,
+  );
+}
+
+process.env.MONGO_URI = testMongoUri;
+
 process.env.JWT_SECRET = "smoke_test_secret_that_is_long_enough_123456";
 process.env.NODE_ENV = "development";
 process.env.CLIENT_URL = "http://localhost:5173";
@@ -24,13 +55,13 @@ for (const k of [
   "CLOUDINARY_API_SECRET",
 ])
   process.env[k] = "";
-  
+
 const { io: ioClient } = await import("socket.io-client");
 const mongoose = (await import("mongoose")).default;
 const { connectDB } = await import("../config/db.js");
 const { server } = await import("../app.js");
 const User = (await import("../models/User.js")).default;
-
+const Upload = (await import("../models/Upload.js")).default;
 await connectDB();
 await mongoose.connection.dropDatabase();
 await new Promise((r) => server.listen(0, r));
@@ -590,11 +621,56 @@ try {
   );
 
   section("Group chats");
+
+  const avatarAForm = new FormData();
+  avatarAForm.append(
+    "image",
+    new Blob([Buffer.from("89504e470d0a1a0a", "hex")], { type: "image/png" }),
+    "group-a.png",
+  );
+  const avatarAResponse = await A.call("POST", "/upload/image", avatarAForm);
+  const avatarA = avatarAResponse.data;
+  ok(
+    avatarAResponse.status >= 200 &&
+      avatarAResponse.status < 300 &&
+      avatarA.uploadId &&
+      avatarA.url,
+    "group avatar upload returns an owned upload ID",
+  );
+
+  const avatarBForm = new FormData();
+  avatarBForm.append(
+    "image",
+    new Blob([Buffer.from("89504e470d0a1a0a", "hex")], { type: "image/png" }),
+    "group-b.png",
+  );
+  const avatarBResponse = await B.call("POST", "/upload/image", avatarBForm);
+  const avatarB = avatarBResponse.data;
+  ok(
+    avatarBResponse.status >= 200 &&
+      avatarBResponse.status < 300 &&
+      avatarB.uploadId,
+    "second user uploads a separate group avatar",
+  );
+
+  r = await A.call("POST", "/conversations/group", {
+    name: "Invalid Avatar",
+    memberIds: [bobId],
+    avatarUploadId: "invalid",
+  });
+  ok(r.status === 400, "invalid group avatar ID rejected");
+
   r = await A.call("POST", "/conversations/group", {
     name: "Project X",
     memberIds: [bobId],
+    avatarUploadId: avatarA.uploadId,
   });
-  ok(r.status === 201 && r.data.conversation.isGroup, "create group");
+  ok(
+    r.status === 201 &&
+      r.data.conversation.isGroup &&
+      r.data.conversation.avatar === avatarA.url,
+    "create group with creator-owned avatar",
+  );
   const gid = r.data.conversation._id;
   await wait(250);
   ok(
@@ -625,6 +701,25 @@ try {
     sockB2.has("message:new", (p) => p.text === "Hey team"),
     "group message reaches every member",
   );
+  r = await A.call("PUT", `/conversations/${gid}`, {
+    avatarUploadId: avatarB.uploadId,
+  });
+  ok(r.status === 400, "group rejects another user's avatar");
+
+  r = await A.call("GET", `/conversations/${gid}`);
+  ok(
+    r.data.conversation.avatar === avatarA.url,
+    "rejected avatar change preserves the existing group picture",
+  );
+
+  r = await A.call("PUT", `/conversations/${gid}`, {
+    avatarUploadId: null,
+  });
+  ok(
+    r.status === 200 && r.data.conversation.avatar === null,
+    "group creator can remove the group picture",
+  );
+
   r = await A.call("PUT", `/conversations/${gid}`, {
     name: "Project X Renamed",
     description: "Our space",
@@ -715,6 +810,49 @@ try {
   ok(r.status === 403, "moderator cannot change roles");
   r = await admin.call("DELETE", `/admin/users/${caraId}`);
   ok(r.status === 200, "admin deletes a user");
+
+  section("Self account deletion & upload cleanup");
+
+  const deletionUser = await User.create({
+    name: "Deletion Test",
+    username: "deletiontest",
+    email: "deletiontest@example.com",
+    password: "Passw0rd!",
+    isVerified: true,
+  });
+
+  const orphanUpload = await Upload.create({
+    owner: deletionUser._id,
+    url: "https://cleanup-test.invalid/orphan.png",
+    publicId: `smoke-test-orphan-${Date.now()}`,
+    resourceType: "raw",
+    folder: "chat",
+    name: "orphan.png",
+    mimeType: "image/png",
+    size: 100,
+    kind: "image",
+  });
+
+  const deletionClient = makeClient();
+  r = await deletionClient.call("POST", "/auth/login", {
+    identifier: "deletiontest",
+    password: "Passw0rd!",
+  });
+  ok(r.status === 200, "temporary deletion account logs in");
+
+  r = await deletionClient.call("DELETE", "/users/me", {
+    password: "Passw0rd!",
+  });
+  ok(r.status === 200, "user deletes their own account");
+
+  ok(
+    !(await User.exists({ _id: deletionUser._id })),
+    "self-deleted account is removed",
+  );
+  ok(
+    !(await Upload.exists({ _id: orphanUpload._id })),
+    "unreferenced account-owned upload is cleaned up",
+  );
 
   section("Demo login");
   const D = makeClient();

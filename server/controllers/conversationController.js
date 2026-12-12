@@ -2,6 +2,8 @@ import mongoose from 'mongoose'
 import Conversation from '../models/Conversation.js'
 import Message from '../models/Message.js'
 import User from '../models/User.js'
+import Upload from '../models/Upload.js'
+import { cleanupUnreferencedUploads } from '../services/uploadService.js'
 import { ApiError, asyncHandler } from '../utils/ApiError.js'
 import { serializeConversation, serializeMessage } from '../utils/serializers.js'
 import { emitToUser, emitToUsers } from '../socket/io.js'
@@ -21,6 +23,16 @@ const MAX_GROUP_MEMBERS = 256
 const MAX_PINS = 5
 
 const uniqueIds = (ids = []) => [...new Set(ids.map(String))]
+
+async function getOwnedGroupAvatar(uploadId, ownerId) {
+  if (uploadId == null || uploadId === '') return null
+  if (typeof uploadId !== 'string' || !mongoose.isValidObjectId(uploadId)) {
+    throw new ApiError(400, 'Invalid group picture')
+  }
+  const upload = await Upload.findOne({ _id: uploadId, owner: ownerId, folder: 'avatars' })
+  if (!upload) throw new ApiError(400, 'Invalid group picture. Please upload it again.')
+  return upload
+}
 
 async function validUsers(ids) {
   const users = await User.find({ _id: { $in: ids }, isActive: true, isVerified: true }).select('name')
@@ -76,11 +88,16 @@ export const createGroup = asyncHandler(async (req, res) => {
   if (ids.length + 1 > MAX_GROUP_MEMBERS) throw new ApiError(400, `Groups can have up to ${MAX_GROUP_MEMBERS} members`)
   await validUsers(ids)
 
+  if (req.body.avatar) throw new ApiError(400, 'Please upload the group picture again')
+  const avatarUpload = await getOwnedGroupAvatar(req.body.avatarUploadId, req.user._id)
+
   const conv = await Conversation.create({
     isGroup: true,
     name: req.body.name,
     description: req.body.description || '',
-    avatar: req.body.avatar || null,
+    avatar: avatarUpload?.url || null,
+    avatarPublicId: avatarUpload?.publicId || null,
+    avatarUploadId: avatarUpload?._id || null,
     createdBy: me,
     members: [{ user: me, role: 'admin' }, ...ids.map((user) => ({ user }))],
     lastActivity: new Date(),
@@ -89,7 +106,6 @@ export const createGroup = asyncHandler(async (req, res) => {
   const full = await populateConv(Conversation.findById(conv._id))
   await createMessage({ conversation: full, senderId: me, type: 'system', text: `${req.user.name} created the group "${conv.name}"` })
   await broadcastConversation(conv._id, 'conversation:new', { only: ids })
-
   const again = await populateConv(Conversation.findById(conv._id))
   res.status(201).json({ conversation: serializeConversation(again, me, 0) })
 })
@@ -99,16 +115,34 @@ export const updateGroup = asyncHandler(async (req, res) => {
   if (!conv.isGroup) throw new ApiError(400, 'Only groups can be edited')
   if (!isGroupAdmin(conv, req.user._id)) throw new ApiError(403, 'Only group admins can edit the group')
 
-  const { name, description, avatar } = req.body
+  const { name, description, avatar, avatarUploadId } = req.body
   const oldName = conv.name
+  const oldAvatarUploadId = conv.avatarUploadId
+
   if (name !== undefined) conv.name = name
   if (description !== undefined) conv.description = description
-  if (avatar !== undefined) conv.avatar = avatar || null
+
+  if (avatar !== undefined) {
+    throw new ApiError(400, 'Please upload the group picture again')
+  }
+
+  if (avatarUploadId !== undefined) {
+    const avatarUpload = await getOwnedGroupAvatar(avatarUploadId, req.user._id)
+    conv.avatar = avatarUpload?.url || null
+    conv.avatarPublicId = avatarUpload?.publicId || null
+    conv.avatarUploadId = avatarUpload?._id || null
+  }
+
   await conv.save()
+
+  if (oldAvatarUploadId && String(oldAvatarUploadId) !== String(conv.avatarUploadId || '')) {
+    await cleanupUnreferencedUploads([oldAvatarUploadId])
+  }
 
   if (name !== undefined && name !== oldName) {
     await createMessage({ conversation: conv, senderId: req.user._id, type: 'system', text: `${req.user.name} renamed the group to "${conv.name}"` })
   }
+
   await broadcastConversation(conv._id, 'conversation:updated')
   const fresh = await populateConv(Conversation.findById(conv._id))
   res.json({ conversation: serializeConversation(fresh, req.user._id, 0) })

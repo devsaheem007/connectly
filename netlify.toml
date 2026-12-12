@@ -1,0 +1,9 @@
+[build]
+  command = "npm ci --prefix server && npm ci --prefix client && npm run build --prefix client"
+  publish = "client/dist"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+[server.scale]
+  max = 1

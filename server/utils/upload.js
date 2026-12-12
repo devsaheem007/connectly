@@ -1,13 +1,17 @@
 import multer from 'multer'
 import path from 'path'
 import fs from 'fs'
+import os from 'os'
+import { env } from '../config/env.js'
 import crypto from 'crypto'
 import { fileURLToPath } from 'url'
 import { cloudinary, cloudinaryEnabled } from '../config/cloudinary.js'
 import { ApiError } from './ApiError.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-export const UPLOAD_DIR = path.join(__dirname, '..', 'uploads')
+export const UPLOAD_DIR = env.isProd
+  ? path.join(os.tmpdir(), 'connectly-uploads')
+  : path.join(__dirname, '..', 'uploads')
 fs.mkdirSync(UPLOAD_DIR, { recursive: true })
 
 const BLOCKED_EXT = new Set([

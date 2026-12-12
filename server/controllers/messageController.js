@@ -1,12 +1,13 @@
 import mongoose from 'mongoose'
 import Conversation from '../models/Conversation.js'
 import Message from '../models/Message.js'
+import Upload from '../models/Upload.js'
 import { ApiError, asyncHandler } from '../utils/ApiError.js'
 import { escapeRegex } from '../utils/escapeRegex.js'
 import { serializeMessage } from '../utils/serializers.js'
 import { getMemberConversation } from '../services/conversationService.js'
 import { createMessage, emitMessageUpdate, populateMessage } from '../services/messageService.js'
-import { isTrustedUrl, removeStored } from '../utils/upload.js'
+import { cleanupUnreferencedUploads } from '../services/uploadService.js'
 
 const typeFromAttachments = (atts) => {
   if (!atts.length) return 'text'
@@ -14,18 +15,47 @@ const typeFromAttachments = (atts) => {
   return kinds.size === 1 ? [...kinds][0] : 'file'
 }
 
-function cleanAttachments(list = []) {
-  if (!Array.isArray(list)) return []
-  return list.slice(0, 6).map((a) => {
-    if (!isTrustedUrl(a?.url)) throw new ApiError(400, 'Invalid attachment')
+async function cleanAttachments(list = [], ownerId) {
+  if (list == null) return []
+  if (Array.isArray(list) === false || list.length > 6) {
+    throw new ApiError(400, 'Invalid attachments')
+  }
+
+  const ids = list.map((item) => String(item?.uploadId || ''))
+
+  if (
+    ids.some((id) => mongoose.isValidObjectId(id) === false) ||
+    new Set(ids).size !== ids.length
+  ) {
+    throw new ApiError(400, 'Invalid attachment')
+  }
+
+  const uploads = await Upload.find({
+    _id: { $in: ids },
+    owner: ownerId,
+    folder: 'chat',
+  })
+
+  if (uploads.length !== ids.length) {
+    throw new ApiError(400, 'One or more attachments are invalid')
+  }
+
+  const uploadsById = new Map(
+    uploads.map((upload) => [upload._id.toString(), upload])
+  )
+
+  return ids.map((id) => {
+    const upload = uploadsById.get(id)
+
     return {
-      url: a.url,
-      publicId: typeof a.publicId === 'string' ? a.publicId : undefined,
-      resourceType: typeof a.resourceType === 'string' ? a.resourceType : undefined,
-      name: String(a.name || 'file').slice(0, 140),
-      mimeType: String(a.mimeType || '').slice(0, 100),
-      size: Number(a.size) || 0,
-      kind: ['image', 'video', 'audio', 'file'].includes(a.kind) ? a.kind : 'file',
+      uploadId: upload._id,
+      url: upload.url,
+      publicId: upload.publicId,
+      resourceType: upload.resourceType,
+      name: upload.name,
+      mimeType: upload.mimeType,
+      size: upload.size,
+      kind: upload.kind,
     }
   })
 }
@@ -42,7 +72,7 @@ async function loadMessageForMember(messageId, userId) {
 export const sendMessage = asyncHandler(async (req, res) => {
   const conversation = await getMemberConversation(req.params.id, req.user._id)
   const text = String(req.body.text || '').trim()
-  const attachments = cleanAttachments(req.body.attachments)
+  const attachments = await cleanAttachments(req.body.attachments, req.user._id)
   if (!text && !attachments.length) throw new ApiError(400, 'Write a message or attach a file')
 
   let replyTo = null
@@ -87,13 +117,13 @@ export const deleteMessage = asyncHandler(async (req, res) => {
   }
 
   if (String(msg.sender) !== String(req.user._id)) throw new ApiError(403, 'You can only delete your own messages for everyone')
-  const atts = msg.attachments.map((a) => a.toObject())
+  const uploadIds = msg.attachments.map((a) => a.uploadId).filter(Boolean)
   msg.isDeleted = true
   msg.text = ''
   msg.attachments = []
   msg.reactions = []
   await msg.save()
-  Promise.all(atts.map(removeStored))
+  await cleanupUnreferencedUploads(uploadIds)
   const payload = await emitMessageUpdate(msg.conversation, msg)
   res.json({ ok: true, scope, message: payload })
 })

@@ -5,7 +5,7 @@ import User from '../models/User.js'
 import { ApiError } from '../utils/ApiError.js'
 import { USER_PUBLIC, serializeConversation } from '../utils/serializers.js'
 import { emitToUser, emitToUsers } from '../socket/io.js'
-import { removeStored } from '../utils/upload.js'
+import { cleanupUnreferencedUploads } from './uploadService.js'
 
 export const memberIds = (conv) => conv.members.map((m) => String(m.user?._id || m.user))
 
@@ -62,10 +62,21 @@ export async function ensureAdmin(convId) {
 }
 
 export async function destroyConversation(convId) {
-  const msgs = await Message.find({ conversation: convId, 'attachments.0': { $exists: true } }).select('attachments')
-  await Promise.all(msgs.flatMap((m) => m.attachments.map((a) => removeStored(a))))
+  const [conv, msgs] = await Promise.all([
+    Conversation.findById(convId).select('avatarUploadId'),
+    Message.find({ conversation: convId, 'attachments.0': { $exists: true } }).select('attachments'),
+  ])
+
+  const uploadIds = msgs.flatMap((msg) =>
+    msg.attachments.map((attachment) => attachment.uploadId).filter(Boolean)
+  )
+
+  if (conv?.avatarUploadId) uploadIds.push(conv.avatarUploadId)
+
   await Message.deleteMany({ conversation: convId })
   await Conversation.deleteOne({ _id: convId })
+
+  await cleanupUnreferencedUploads(uploadIds)
 }
 
 /** Removes a user and everything that should go with them. */

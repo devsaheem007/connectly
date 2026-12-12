@@ -15,6 +15,8 @@ export function EditGroupModal({ conv, open, onClose }) {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [avatar, setAvatar] = useState(null)
+  const [avatarUploadId, setAvatarUploadId] = useState(null)
+  const [avatarChanged, setAvatarChanged] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [busy, setBusy] = useState(false)
 
@@ -23,6 +25,8 @@ export function EditGroupModal({ conv, open, onClose }) {
       setName(conv.name)
       setDescription(conv.description || '')
       setAvatar(conv.avatar)
+      setAvatarUploadId(null)
+      setAvatarChanged(false)
     }
   }, [open, conv])
 
@@ -34,6 +38,8 @@ export function EditGroupModal({ conv, open, onClose }) {
       fd.append('image', file)
       const { data } = await api.post('/upload/image', fd)
       setAvatar(data.url)
+      setAvatarUploadId(data.uploadId)
+      setAvatarChanged(true)
     } catch (e) {
       toast.error(errMsg(e))
     } finally {
@@ -45,7 +51,9 @@ export function EditGroupModal({ conv, open, onClose }) {
     if (name.trim().length < 2) return toast.error('Group name must be at least 2 characters.')
     setBusy(true)
     try {
-      await updateGroup(conv._id, { name: name.trim(), description: description.trim(), avatar })
+      const changes = { name: name.trim(), description: description.trim() }
+      if (avatarChanged) changes.avatarUploadId = avatarUploadId
+      await updateGroup(conv._id, changes)
       toast.success('Group updated')
       onClose()
     } catch (e) {
@@ -78,7 +86,7 @@ export function EditGroupModal({ conv, open, onClose }) {
             <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => upload(e.target.files?.[0])} />
           </label>
           {avatar && (
-            <button onClick={() => setAvatar(null)} className="text-xs font-semibold text-rose-500 hover:underline">
+            <button onClick={() => { setAvatar(null); setAvatarUploadId(null); setAvatarChanged(true) }} className="text-xs font-semibold text-rose-500 hover:underline">
               Remove picture
             </button>
           )}

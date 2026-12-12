@@ -56,6 +56,7 @@ export function NewGroupModal({ open, onClose }) {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [avatar, setAvatar] = useState(null)
+  const [avatarUploadId, setAvatarUploadId] = useState(null)
   const [uploading, setUploading] = useState(false)
   const [busy, setBusy] = useState(false)
 
@@ -66,6 +67,7 @@ export function NewGroupModal({ open, onClose }) {
     setName('')
     setDescription('')
     setAvatar(null)
+    setAvatarUploadId(null)
   }
   const close = () => {
     reset()
@@ -85,6 +87,7 @@ export function NewGroupModal({ open, onClose }) {
       fd.append('image', file)
       const { data } = await api.post('/upload/image', fd)
       setAvatar(data.url)
+      setAvatarUploadId(data.uploadId)
     } catch (e) {
       toast.error(errMsg(e))
     } finally {
@@ -96,7 +99,7 @@ export function NewGroupModal({ open, onClose }) {
     if (name.trim().length < 2) return toast.error('Give your group a name (at least 2 characters).')
     setBusy(true)
     try {
-      const conv = await createGroup({ name: name.trim(), description: description.trim(), memberIds: selected, avatar })
+      const conv = await createGroup({ name: name.trim(), description: description.trim(), memberIds: selected, avatarUploadId })
       toast.success(`“${conv.name}” created`)
       close()
       nav(`/app/c/${conv._id}`)

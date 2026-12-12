@@ -10,3 +10,6 @@ server/uploads/*
 
 # Local database backups
 connectly-seed-backup-*.json
+
+# Local Netlify folder
+.netlify

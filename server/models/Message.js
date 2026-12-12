@@ -3,6 +3,7 @@ import mongoose from 'mongoose'
 const attachmentSchema = new mongoose.Schema(
   {
     url: { type: String, required: true },
+    uploadId: { type: mongoose.Schema.Types.ObjectId, ref: 'Upload' },
     publicId: String,
     resourceType: String,
     name: String,

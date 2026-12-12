@@ -16,6 +16,7 @@ const conversationSchema = new mongoose.Schema(
     description: { type: String, trim: true, maxlength: 240, default: '' },
     avatar: { type: String, default: null },
     avatarPublicId: { type: String, default: null },
+    avatarUploadId: { type: mongoose.Schema.Types.ObjectId, ref: 'Upload', default: null },
     members: { type: [memberSchema], default: [] },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     directKey: { type: String, unique: true, sparse: true },

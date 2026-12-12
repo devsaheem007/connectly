@@ -19,7 +19,7 @@ async function start() {
   server.listen(env.PORT, () => {
     console.log(`🚀 Connectly API running on http://localhost:${env.PORT}`);
     console.log(
-      `   Email:      ${emailEnabled ? "SMTP configured" : "not configured (codes/links are printed here)"}`,
+      `   Email:      ${emailEnabled ? "SMTP configured" : "not configured"}`,
     );
     console.log(
       `   Uploads:    ${cloudinaryEnabled ? "Cloudinary" : "local disk (server/uploads)"}`,

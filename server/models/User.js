@@ -32,6 +32,7 @@ const userSchema = new mongoose.Schema(
     password: { type: String, select: false },
     avatar: { type: String, default: null },
     avatarPublicId: { type: String, default: null, select: false },
+    avatarUploadId: { type: mongoose.Schema.Types.ObjectId, ref: 'Upload', default: null, select: false },
     bio: { type: String, default: "", maxlength: 240 },
     statusMessage: { type: String, default: "", maxlength: 80 },
     location: { type: String, default: "", maxlength: 60 },
