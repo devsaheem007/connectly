@@ -17,7 +17,7 @@ import { sanitizeInput } from './middleware/sanitize.js'
 import { initSocket } from './socket/index.js'
 import { UPLOAD_DIR } from './utils/upload.js'
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const APP_DIR = path.dirname(fileURLToPath(import.meta.url))
 const app = express()
 const server = http.createServer(app)
 
@@ -92,7 +92,7 @@ app.use(
 )
 
 // Optional: serve the built React app from this server (single-host deployment).
-const clientDist = path.join(__dirname, '..', 'client', 'dist')
+const clientDist = path.join(APP_DIR, '..', 'client', 'dist')
 if (env.SERVE_CLIENT && fs.existsSync(path.join(clientDist, 'index.html'))) {
   app.use(express.static(clientDist, { index: false, maxAge: '1h' }))
   app.get(/^\/(?!api\/|uploads\/|socket\.io\/).*/, (req, res) => res.sendFile(path.join(clientDist, 'index.html')))

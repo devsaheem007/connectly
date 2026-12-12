@@ -8,10 +8,10 @@ import { fileURLToPath } from 'url'
 import { cloudinary, cloudinaryEnabled } from '../config/cloudinary.js'
 import { ApiError } from './ApiError.js'
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const UPLOAD_MODULE_DIR = path.dirname(fileURLToPath(import.meta.url))
 export const UPLOAD_DIR = env.isProd
   ? path.join(os.tmpdir(), 'connectly-uploads')
-  : path.join(__dirname, '..', 'uploads')
+  : path.join(UPLOAD_MODULE_DIR, '..', 'uploads')
 fs.mkdirSync(UPLOAD_DIR, { recursive: true })
 
 const BLOCKED_EXT = new Set([
