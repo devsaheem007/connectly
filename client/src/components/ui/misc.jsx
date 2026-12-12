@@ -14,7 +14,7 @@ export function PageLoader({ label = 'Loading…' }) {
   )
 }
 
-export function Logo({ size = 'md', spin = false, withText = false, className }) {
+export function Logo({ size = 'md', spin = false, withText = false, className, textClassName }) {
   const px = { sm: 30, md: 38, lg: 56 }[size]
   return (
     <span className={cn('inline-flex items-center gap-2.5', className)}>
@@ -34,7 +34,7 @@ export function Logo({ size = 'md', spin = false, withText = false, className })
           <circle cx="37" cy="29" r="2.2" fill="var(--brand-500)" />
         </svg>
       </span>
-      {withText && <span className="font-display text-[28px] leading-none tracking-tight">Connectly</span>}
+      {withText && <span className={cn('font-display text-[28px] leading-none tracking-tight', textClassName)}>Connectly</span>}
     </span>
   )
 }

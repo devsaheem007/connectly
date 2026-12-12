@@ -177,7 +177,7 @@ export default function ChatWindow() {
         onDragLeave={onDragLeave}
         onDrop={onDrop}
       >
-        <header className="relative z-50 flex items-center gap-2 border-b border-line bg-card/80 px-2 py-3 backdrop-blur-xl sm:gap-3 sm:px-5">
+        <header className="relative z-50 flex items-center gap-1 border-b border-line bg-card/80 px-1.5 py-2 backdrop-blur-xl sm:gap-3 sm:px-5 sm:py-3">
           <button
             onClick={() => nav("/app")}
             className="rounded-full p-2 text-mute transition hover:bg-soft hover:text-ink md:hidden"
@@ -199,7 +199,7 @@ export default function ChatWindow() {
               }
             />
             <span className="min-w-0">
-              <span className="font-display block truncate text-[25px] leading-none">
+              <span className="font-display block truncate text-[20px] leading-none sm:text-[25px]">
                 {title}
               </span>
               <span className="mt-1 block truncate text-[13px] text-mute">
@@ -211,7 +211,7 @@ export default function ChatWindow() {
           <button
             onClick={() => setSearch((s) => !s)}
             className={cn(
-              "rounded-full p-2.5 transition hover:bg-soft",
+              "rounded-full p-2 transition hover:bg-soft sm:p-2.5",
               search
                 ? "bg-brand-500/10 text-brand-600"
                 : "text-mute hover:text-ink",
@@ -224,7 +224,7 @@ export default function ChatWindow() {
           <button
             onClick={() => setInfo((i) => !i)}
             className={cn(
-              "rounded-full p-2.5 transition hover:bg-soft",
+              "rounded-full p-2 transition hover:bg-soft sm:p-2.5",
               info
                 ? "bg-brand-500/10 text-brand-600"
                 : "text-mute hover:text-ink",
@@ -237,7 +237,7 @@ export default function ChatWindow() {
           <div className="relative">
             <button
               onClick={() => setMenu((m) => !m)}
-              className="rounded-full p-2.5 text-mute transition hover:bg-soft hover:text-ink"
+              className="rounded-full p-2 text-mute transition hover:bg-soft hover:text-ink sm:p-2.5"
               aria-label="More options"
             >
               <MoreVertical className="h-5 w-5" />
