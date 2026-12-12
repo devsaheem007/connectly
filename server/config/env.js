@@ -1,6 +1,7 @@
-import dotenv from "dotenv";
-
-dotenv.config();
+if (process.env.NODE_ENV !== "production") {
+  const { default: dotenv } = await import("dotenv");
+  dotenv.config();
+}
 
 const required = ["MONGO_URI", "JWT_SECRET"];
 const missing = required.filter((k) => !process.env[k]);
